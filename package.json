@@ -1,0 +1,11 @@
+{
+  "name": "group2-game-menu-mvc",
+  "version": "1.0.0",
+  "description": "SENG315 & SENG451 Homework III — Group 2 Game Menu System built with strict Observer-backed MVC",
+  "type": "module",
+  "scripts": {
+    "dev": "npx serve . -l 5173",
+    "test": "node --test tests/mvc.test.js"
+  },
+  "private": true
+}

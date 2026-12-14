@@ -1,0 +1,17 @@
+# Dependencies
+node_modules/
+
+# OS & Editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Logs & temporary files
+*.log
+npm-debug.log*
+*.tmp
+*.bak
+
+# Course PDFs / local scratch (excluded from repository & source ZIP)
+*.pdf
