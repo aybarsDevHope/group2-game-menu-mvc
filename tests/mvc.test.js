@@ -387,18 +387,121 @@ describe("Domain Rules, Edge Cases & Round-Trip Operations", () => {
     bus.clearTrace();
     assert.equal(bus.getTraceHistory().length, 0);
   });
+
+  it("All three models recover gracefully to valid defaults when persisted storage is corrupted", () => {
+    const poisonedStorage = createMemoryStorage();
+    poisonedStorage.setItem(STORAGE_KEYS.GAME_STATE, "{broken_state_json");
+    poisonedStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify({ audio: { master: 999 } }));
+    poisonedStorage.setItem(STORAGE_KEYS.SAVE_SLOTS, JSON.stringify(["not-4-slots"]));
+
+    const { gameState, settings, saveSlots } = createTestModels(poisonedStorage);
+
+    assert.equal(gameState.getSnapshot().activeScreen, SCREENS.MAIN_MENU);
+    assert.equal(gameState.getSnapshot().isPaused, false);
+    assert.equal(settings.getSnapshot().audio.master, 80);
+    assert.equal(settings.getSnapshot().keybindings.Jump, "Space");
+    assert.equal(saveSlots.getAllSlots().length, 4);
+    assert.notEqual(saveSlots.getSlot(1), null);
+    assert.notEqual(saveSlots.getSlot(2), null);
+    assert.equal(saveSlots.getSlot(3), null);
+  });
+
+  it("Enforces strict guards on pause setters, active-slot metadata updates, channels, actions, and slot overwrites", () => {
+    const { gameState, settings, saveSlots } = createTestModels();
+
+    // GameStateModel.setPaused() and updateSessionMeta() guards
+    assert.throws(() => gameState.setPaused("yes"), ValidationError);
+    assert.throws(() => gameState.setPaused(true), ValidationError);
+
+    const slot1 = saveSlots.loadSlot(1);
+    const slot2 = saveSlots.loadSlot(2);
+    gameState.startSession(slot1);
+    assert.equal(gameState.setPaused(true).isPaused, true);
+    assert.equal(gameState.setPaused(false).isPaused, false);
+    assert.throws(() => gameState.updateSessionMeta(slot2), ValidationError);
+
+    // SettingsModel invalid channel, unknown action, and empty key
+    assert.throws(() => settings.updateAudio("ambient", 50), ValidationError);
+    assert.throws(() => settings.rebindKey("Fly", "G"), ValidationError);
+    assert.throws(() => settings.rebindKey("Jump", "   "), ValidationError);
+
+    // SaveSlotModel invalid slotId/difficulty/heroClass, empty slot operations, and safe overwrite
+    assert.throws(
+      () =>
+        saveSlots.createSave({
+          slotId: 5,
+          playerName: "Hero_01",
+          difficulty: "Normal",
+          heroClass: "Warrior",
+        }),
+      ValidationError
+    );
+    assert.throws(
+      () =>
+        saveSlots.createSave({
+          slotId: 3,
+          playerName: "Hero_01",
+          difficulty: "Impossible",
+          heroClass: "Warrior",
+        }),
+      ValidationError
+    );
+    assert.throws(
+      () =>
+        saveSlots.createSave({
+          slotId: 3,
+          playerName: "Hero_01",
+          difficulty: "Normal",
+          heroClass: "Paladin",
+        }),
+      ValidationError
+    );
+    assert.throws(() => saveSlots.deleteSlot(3), CorruptedSaveError);
+    assert.throws(() => saveSlots.exportSlot(3), CorruptedSaveError);
+    assert.throws(() => saveSlots.quickSave(3), CorruptedSaveError);
+
+    // Overwriting Slot 1 updates Slot 1 while preserving Slot 2 intact
+    const overwritten = saveSlots.createSave({
+      slotId: 1,
+      playerName: "Valkyrie_7",
+      difficulty: "Hard",
+      heroClass: "Rogue",
+    });
+    assert.equal(overwritten.slotId, 1);
+    assert.equal(saveSlots.getSlot(1).playerName, "Valkyrie_7");
+    assert.equal(saveSlots.getSlot(2).playerName, "Lyra_Mage");
+  });
 });
+
+/**
+ * Strip block and line comments from JS source before static purity checks.
+ * @param {string} source
+ * @returns {string}
+ */
+function stripComments(source) {
+  return source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+}
+
+/**
+ * Return relative paths of all .js files directly inside a project directory.
+ * @param {string} relDir
+ * @returns {string[]}
+ */
+function listJsFiles(relDir) {
+  const fullDir = path.join(PROJECT_ROOT, relDir);
+  if (!fs.existsSync(fullDir)) {
+    return [];
+  }
+  return fs
+    .readdirSync(fullDir)
+    .filter((name) => name.endsWith(".js"))
+    .map((name) => path.posix.join(relDir, name));
+}
 
 describe("Strict MVC Architectural Purity Verification", () => {
   it("Model and Core files contain ZERO browser DOM API references", () => {
-    const modelFiles = [
-      "js/core/EventEmitter.js",
-      "js/models/validators.js",
-      "js/models/seedData.js",
-      "js/models/GameStateModel.js",
-      "js/models/SettingsModel.js",
-      "js/models/SaveSlotModel.js",
-    ];
+    const modelFiles = [...listJsFiles("js/core"), ...listJsFiles("js/models")];
+    assert.ok(modelFiles.length >= 6, "Expected all Model and Core files to exist");
 
     const forbiddenPatterns = [
       /\bdocument\./,
@@ -412,18 +515,63 @@ describe("Strict MVC Architectural Purity Verification", () => {
     ];
 
     for (const relPath of modelFiles) {
-      const fullPath = path.join(PROJECT_ROOT, relPath);
-      const source = fs.readFileSync(fullPath, "utf8");
-      // Strip block and line comments before checking executable code
-      const executableCode = source
-        .replace(/\/\*[\s\S]*?\*\//g, "")
-        .replace(/\/\/.*$/gm, "");
+      const source = fs.readFileSync(path.join(PROJECT_ROOT, relPath), "utf8");
+      const executableCode = stripComments(source);
 
       for (const pattern of forbiddenPatterns) {
         assert.equal(
           pattern.test(executableCode),
           false,
           `Forbidden DOM pattern ${pattern} detected in ${relPath}`
+        );
+      }
+    }
+  });
+
+  it("View files contain ZERO localStorage, JSON.parse, or direct Model imports", () => {
+    const viewFiles = listJsFiles("js/views");
+    assert.ok(viewFiles.length > 0, "Expected merged View files under js/views/");
+
+    const forbiddenViewPatterns = [
+      /\blocalStorage\b/,
+      /\bJSON\.parse\b/,
+      /from\s+["'][^"']*models\//,
+    ];
+
+    for (const relPath of viewFiles) {
+      const source = fs.readFileSync(path.join(PROJECT_ROOT, relPath), "utf8");
+      const executableCode = stripComments(source);
+
+      for (const pattern of forbiddenViewPatterns) {
+        assert.equal(
+          pattern.test(executableCode),
+          false,
+          `Forbidden Model/Storage pattern ${pattern} detected in View ${relPath}`
+        );
+      }
+    }
+  });
+
+  it("Controller files (when present) contain ZERO direct DOM queries or HTML mutations", () => {
+    const controllerFiles = listJsFiles("js/controllers");
+
+    const forbiddenControllerPatterns = [
+      /\bdocument\./,
+      /\bgetElementById\b/,
+      /\bquerySelector(?:All)?\b/,
+      /\binnerHTML\b/,
+      /\bcreateElement\b/,
+    ];
+
+    for (const relPath of controllerFiles) {
+      const source = fs.readFileSync(path.join(PROJECT_ROOT, relPath), "utf8");
+      const executableCode = stripComments(source);
+
+      for (const pattern of forbiddenControllerPatterns) {
+        assert.equal(
+          pattern.test(executableCode),
+          false,
+          `Forbidden DOM pattern ${pattern} detected in Controller ${relPath}`
         );
       }
     }
