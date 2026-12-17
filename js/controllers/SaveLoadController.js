@@ -75,6 +75,7 @@ export class SaveLoadController {
   }
 
   _run(name, action) {
+    this.bus.trace("VIEW", `User action -> ${name}`);
     this.bus.trace("CONTROLLER", `SaveLoadController.${name}()`);
     try {
       action();

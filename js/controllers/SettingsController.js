@@ -22,14 +22,15 @@ export class SettingsController {
       if (channel === "mute") {
         this.settingsModel.toggleMute(value);
       } else {
-        this.settingsModel.updateAudio(channel, value);
+        this.settingsModel.updateAudio(channel, Number(value));
       }
     });
   }
 
   handleGraphicsChange(patch) {
     this._run("handleGraphicsChange()", () => {
-      this.settingsModel.updateGraphics(patch);
+      const fps = patch.fps === undefined ? {} : { fps: Number(patch.fps) };
+      this.settingsModel.updateGraphics({ ...patch, ...fps });
     });
   }
 
