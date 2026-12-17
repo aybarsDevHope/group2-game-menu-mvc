@@ -21,7 +21,10 @@ export class AppController {
 
   _subscribe() {
     for (const event of ["state:changed", "settings:updated", "saves:updated"]) {
-      this.bus.on(event, () => this.renderAll());
+      this.bus.on(event, () => {
+        this.renderAll();
+        this.bus.trace("VIEW", `Screens re-rendered after ${event}`);
+      });
     }
     this.bus.on("mvc:trace", (entry) => this.views.inspector.append(entry));
     this.bus.on("mvc:trace:cleared", () => this.views.inspector.clear());
@@ -103,6 +106,7 @@ export class AppController {
   }
 
   _run(label, action) {
+    this.bus.trace("VIEW", `User action -> ${label}`);
     this.bus.trace("CONTROLLER", `AppController.${label}`);
     try {
       action();
