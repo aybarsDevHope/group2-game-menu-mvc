@@ -27,6 +27,10 @@ import {
 import { GameStateModel } from "../js/models/GameStateModel.js";
 import { SettingsModel } from "../js/models/SettingsModel.js";
 import { SaveSlotModel } from "../js/models/SaveSlotModel.js";
+import { AppController } from "../js/controllers/AppController.js";
+import { NewGameController } from "../js/controllers/NewGameController.js";
+import { SaveLoadController } from "../js/controllers/SaveLoadController.js";
+import { SettingsController } from "../js/controllers/SettingsController.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = path.resolve(__dirname, "..");
@@ -387,18 +391,483 @@ describe("Domain Rules, Edge Cases & Round-Trip Operations", () => {
     bus.clearTrace();
     assert.equal(bus.getTraceHistory().length, 0);
   });
+
+  it("All three models recover gracefully to valid defaults when persisted storage is corrupted", () => {
+    const poisonedStorage = createMemoryStorage();
+    poisonedStorage.setItem(STORAGE_KEYS.GAME_STATE, "{broken_state_json");
+    poisonedStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify({ audio: { master: 999 } }));
+    poisonedStorage.setItem(STORAGE_KEYS.SAVE_SLOTS, JSON.stringify(["not-4-slots"]));
+
+    const { gameState, settings, saveSlots } = createTestModels(poisonedStorage);
+
+    assert.equal(gameState.getSnapshot().activeScreen, SCREENS.MAIN_MENU);
+    assert.equal(gameState.getSnapshot().isPaused, false);
+    assert.equal(settings.getSnapshot().audio.master, 80);
+    assert.equal(settings.getSnapshot().keybindings.Jump, "Space");
+    assert.equal(saveSlots.getAllSlots().length, 4);
+    assert.notEqual(saveSlots.getSlot(1), null);
+    assert.notEqual(saveSlots.getSlot(2), null);
+    assert.equal(saveSlots.getSlot(3), null);
+  });
+
+  it("Enforces strict guards on pause setters, active-slot metadata updates, channels, actions, and slot overwrites", () => {
+    const { gameState, settings, saveSlots } = createTestModels();
+
+    // GameStateModel.setPaused() and updateSessionMeta() guards
+    assert.throws(() => gameState.setPaused("yes"), ValidationError);
+    assert.throws(() => gameState.setPaused(true), ValidationError);
+
+    const slot1 = saveSlots.loadSlot(1);
+    const slot2 = saveSlots.loadSlot(2);
+    gameState.startSession(slot1);
+    assert.equal(gameState.setPaused(true).isPaused, true);
+    assert.equal(gameState.setPaused(false).isPaused, false);
+    assert.throws(() => gameState.updateSessionMeta(slot2), ValidationError);
+
+    // SettingsModel invalid channel, unknown action, and empty key
+    assert.throws(() => settings.updateAudio("ambient", 50), ValidationError);
+    assert.throws(() => settings.rebindKey("Fly", "G"), ValidationError);
+    assert.throws(() => settings.rebindKey("Jump", "   "), ValidationError);
+
+    // SaveSlotModel invalid slotId/difficulty/heroClass, empty slot operations, and safe overwrite
+    assert.throws(
+      () =>
+        saveSlots.createSave({
+          slotId: 5,
+          playerName: "Hero_01",
+          difficulty: "Normal",
+          heroClass: "Warrior",
+        }),
+      ValidationError
+    );
+    assert.throws(
+      () =>
+        saveSlots.createSave({
+          slotId: 3,
+          playerName: "Hero_01",
+          difficulty: "Impossible",
+          heroClass: "Warrior",
+        }),
+      ValidationError
+    );
+    assert.throws(
+      () =>
+        saveSlots.createSave({
+          slotId: 3,
+          playerName: "Hero_01",
+          difficulty: "Normal",
+          heroClass: "Paladin",
+        }),
+      ValidationError
+    );
+    assert.throws(() => saveSlots.deleteSlot(3), CorruptedSaveError);
+    assert.throws(() => saveSlots.exportSlot(3), CorruptedSaveError);
+    assert.throws(() => saveSlots.quickSave(3), CorruptedSaveError);
+
+    // Overwriting Slot 1 updates Slot 1 while preserving Slot 2 intact
+    const overwritten = saveSlots.createSave({
+      slotId: 1,
+      playerName: "Valkyrie_7",
+      difficulty: "Hard",
+      heroClass: "Rogue",
+    });
+    assert.equal(overwritten.slotId, 1);
+    assert.equal(saveSlots.getSlot(1).playerName, "Valkyrie_7");
+    assert.equal(saveSlots.getSlot(2).playerName, "Lyra_Mage");
+  });
+});
+
+/**
+ * Strip block and line comments from JS source before static purity checks.
+ * @param {string} source
+ * @returns {string}
+ */
+function stripComments(source) {
+  return source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+}
+
+/**
+ * Return relative paths of all .js files directly inside a project directory.
+ * @param {string} relDir
+ * @returns {string[]}
+ */
+function listJsFiles(relDir) {
+  const fullDir = path.join(PROJECT_ROOT, relDir);
+  if (!fs.existsSync(fullDir)) {
+    return [];
+  }
+  return fs
+    .readdirSync(fullDir)
+    .filter((name) => name.endsWith(".js"))
+    .map((name) => path.posix.join(relDir, name));
+}
+
+/**
+ * Helper to bootstrap a full Model + Controller triad wired to pure-JS mock Views
+ * (zero DOM dependency, mirroring js/app.js dependency injection order).
+ */
+function createIntegratedApp(storage = createMemoryStorage()) {
+  const { bus, gameState, settings, saveSlots } = createTestModels(storage);
+  const models = { gameState, settings, saveSlots };
+
+  const handlers = {};
+  const views = {
+    router: {
+      renders: [],
+      render(state) {
+        this.renders.push(state);
+      },
+    },
+    mainMenu: {
+      renders: [],
+      render(data) {
+        this.renders.push(data);
+      },
+      bindNavigate(cb) {
+        handlers.navigate = cb;
+      },
+      bindContinue(cb) {
+        handlers.continue = cb;
+      },
+      bindExitRequest(cb) {
+        handlers.exit = cb;
+      },
+      bindResetDemo(cb) {
+        handlers.resetDemo = cb;
+      },
+    },
+    newGame: {
+      renders: [],
+      highlightedFields: [],
+      render(data) {
+        this.renders.push(data);
+      },
+      highlightFieldError(field) {
+        this.highlightedFields.push(field);
+      },
+      bindStartGame(cb) {
+        handlers.startGame = cb;
+      },
+      bindBack(cb) {
+        handlers.newGameBack = cb;
+      },
+    },
+    saveLoad: {
+      renders: [],
+      exports: [],
+      render(slots) {
+        this.renders.push(slots);
+      },
+      showExport(slotId, json) {
+        this.exports.push({ slotId, json });
+      },
+      bindBack(cb) {
+        handlers.saveLoadBack = cb;
+      },
+      bindLoad(cb) {
+        handlers.loadSlot = cb;
+      },
+      bindDelete(cb) {
+        handlers.deleteSlot = cb;
+      },
+      bindExport(cb) {
+        handlers.exportSlot = cb;
+      },
+      bindImport(cb) {
+        handlers.importJson = cb;
+      },
+    },
+    settings: {
+      renders: [],
+      render(cfg) {
+        this.renders.push(cfg);
+      },
+      bindBack(cb) {
+        handlers.settingsBack = cb;
+      },
+      bindAudioChange(cb) {
+        handlers.audioChange = cb;
+      },
+      bindGraphicsChange(cb) {
+        handlers.graphicsChange = cb;
+      },
+      bindKeyRebind(cb) {
+        handlers.keyRebind = cb;
+      },
+      bindReset(cb) {
+        handlers.resetSettings = cb;
+      },
+    },
+    pause: {
+      renders: [],
+      render(payload) {
+        this.renders.push(payload);
+      },
+      bindTogglePause(cb) {
+        handlers.togglePause = cb;
+      },
+      bindOpenSettings(cb) {
+        handlers.openSettingsFromPause = cb;
+      },
+      bindReturnMain(cb) {
+        handlers.returnMain = cb;
+      },
+      bindQuickSave(cb) {
+        handlers.quickSave = cb;
+      },
+    },
+    inspector: {
+      entries: [],
+      clearCount: 0,
+      append(entry) {
+        this.entries.push(entry);
+      },
+      clear() {
+        this.entries = [];
+        this.clearCount += 1;
+      },
+      bindClearLog(cb) {
+        handlers.clearLog = cb;
+      },
+    },
+    notify: {
+      successes: [],
+      errors: [],
+      confirmations: [],
+      showSuccess(msg) {
+        this.successes.push(msg);
+      },
+      showError(msg) {
+        this.errors.push(msg);
+      },
+      confirmAction(message, onConfirm) {
+        this.confirmations.push({ message, onConfirm });
+      },
+      confirmLast() {
+        const pending = this.confirmations[this.confirmations.length - 1];
+        assert.ok(pending, "Expected a pending confirmation dialog");
+        pending.onConfirm();
+      },
+    },
+  };
+
+  const newGameController = new NewGameController({
+    bus,
+    gameState,
+    saveSlots,
+    notifyView: views.notify,
+    newGameView: views.newGame,
+  });
+  const saveLoadController = new SaveLoadController({
+    bus,
+    gameState,
+    saveSlots,
+    notifyView: views.notify,
+    saveLoadView: views.saveLoad,
+    pauseView: views.pause,
+  });
+  const settingsController = new SettingsController({
+    bus,
+    settingsModel: settings,
+    notifyView: views.notify,
+    settingsView: views.settings,
+  });
+  const appController = new AppController({ bus, models, views });
+
+  [newGameController, saveLoadController, settingsController, appController].forEach(
+    (controller) => controller.init()
+  );
+
+  return {
+    bus,
+    storage,
+    models,
+    views,
+    handlers,
+    controllers: {
+      appController,
+      newGameController,
+      saveLoadController,
+      settingsController,
+    },
+  };
+}
+
+describe("Controller + Model + Observer Integration Tests (Mock Views)", () => {
+  it("AppController initializes all views, routes screens, manages pause/session, and confirms demo reset", () => {
+    const { models, views, handlers } = createIntegratedApp();
+
+    // Initial startup render draws Main Menu with 2 seeded saves
+    assert.equal(views.router.renders.at(-1).activeScreen, SCREENS.MAIN_MENU);
+    assert.equal(views.mainMenu.renders.at(-1).latestSave.slotId, 2);
+
+    // Navigation & Back flow
+    handlers.navigate("settings");
+    assert.equal(models.gameState.getSnapshot().activeScreen, SCREENS.SETTINGS);
+    handlers.settingsBack();
+    assert.equal(models.gameState.getSnapshot().activeScreen, SCREENS.MAIN_MENU);
+
+    // Invalid screen navigation is safely caught and routed to NotificationView
+    handlers.navigate("unknown-screen");
+    assert.equal(views.notify.errors.length, 1);
+    assert.equal(views.inspector.entries.at(-1).layer, "ERROR");
+
+    // Continue -> Pause -> Settings -> Back (preserves active session) -> Return Main
+    handlers.continue();
+    assert.equal(models.gameState.getSnapshot().activeScreen, SCREENS.IN_GAME);
+    assert.equal(models.gameState.getSnapshot().activeSlotId, 2);
+
+    handlers.togglePause();
+    assert.equal(models.gameState.getSnapshot().isPaused, true);
+    handlers.openSettingsFromPause();
+    assert.equal(models.gameState.getSnapshot().activeScreen, SCREENS.SETTINGS);
+    handlers.settingsBack();
+    assert.equal(models.gameState.getSnapshot().activeScreen, SCREENS.IN_GAME);
+
+    handlers.returnMain();
+    assert.equal(models.gameState.getSnapshot().activeScreen, SCREENS.MAIN_MENU);
+    assert.equal(models.gameState.getSnapshot().activeSlotId, null);
+
+    // Demo reset asks confirmation before mutating models
+    models.settings.updateAudio("master", 25);
+    handlers.resetDemo();
+    assert.equal(models.settings.getSnapshot().audio.master, 25);
+    views.notify.confirmLast();
+    assert.equal(models.settings.getSnapshot().audio.master, 80);
+    assert.match(views.notify.successes.at(-1), /Demo data restored/i);
+  });
+
+  it("NewGameController handles TC-02 validation/field highlight, TC-07 creation, and overwrite confirmation", () => {
+    const { models, views, handlers } = createIntegratedApp();
+
+    // TC-02 via Controller: short playerName -> error toast + highlightFieldError("playerName")
+    handlers.startGame({
+      playerName: "ab",
+      difficulty: "Normal",
+      heroClass: "Warrior",
+      slotId: "3",
+    });
+    assert.equal(models.saveSlots.getSlot(3), null);
+    assert.equal(views.notify.errors.length, 1);
+    assert.deepEqual(views.newGame.highlightedFields, ["playerName"]);
+
+    // TC-07 via Controller: string slotId "3" coerced to number, saved, and session started
+    handlers.startGame({
+      playerName: "Knight01",
+      difficulty: "Hard",
+      heroClass: "Warrior",
+      slotId: "3",
+    });
+    assert.equal(models.saveSlots.getSlot(3).playerName, "Knight01");
+    assert.equal(models.gameState.getSnapshot().activeScreen, SCREENS.IN_GAME);
+    assert.equal(models.gameState.getSnapshot().activeSlotId, 3);
+    assert.equal(views.router.renders.at(-1).activeScreen, SCREENS.IN_GAME);
+    assert.match(views.notify.successes.at(-1), /Welcome, Knight01/i);
+
+    // Occupied Slot 1 prompts overwrite confirmation before mutating
+    handlers.startGame({
+      playerName: "Paladin_01",
+      difficulty: "Easy",
+      heroClass: "Mage",
+      slotId: "1",
+    });
+    assert.equal(models.saveSlots.getSlot(1).playerName, "Aldric_01");
+    views.notify.confirmLast();
+    assert.equal(models.saveSlots.getSlot(1).playerName, "Paladin_01");
+    assert.equal(models.gameState.getSnapshot().activeSlotId, 1);
+  });
+
+  it("SaveLoadController handles TC-05 corrupted JSON import, TC-08 load/delete, quick save, and export", () => {
+    const { models, views, handlers } = createIntegratedApp();
+
+    // TC-08 via Controller: load Slot 1 -> quick save -> delete Slot 2
+    handlers.loadSlot("1");
+    assert.equal(models.gameState.getSnapshot().activeSlotId, 1);
+    assert.equal(models.gameState.getSnapshot().activeScreen, SCREENS.IN_GAME);
+
+    const prevMinutes = models.saveSlots.getSlot(1).playTimeMinutes;
+    handlers.quickSave();
+    assert.equal(models.saveSlots.getSlot(1).playTimeMinutes, prevMinutes + 1);
+    assert.equal(models.gameState.getSnapshot().sessionMeta.playTimeMinutes, prevMinutes + 1);
+
+    // Export Slot 1 passes valid JSON to SaveLoadView.showExport()
+    handlers.exportSlot("1");
+    assert.equal(views.saveLoad.exports.length, 1);
+    assert.equal(views.saveLoad.exports[0].slotId, 1);
+
+    // Delete Slot 2 requires confirmation
+    handlers.deleteSlot("2");
+    assert.notEqual(models.saveSlots.getSlot(2), null);
+    views.notify.confirmLast();
+    assert.equal(models.saveSlots.getSlot(2), null);
+
+    // TC-05 via Controller: malformed JSON shows error toast and keeps slots safe
+    const beforeSlots = models.saveSlots.getAllSlots();
+    handlers.importJson({ json: "{bad_json" });
+    assert.equal(views.notify.errors.length, 1);
+    assert.deepEqual(models.saveSlots.getAllSlots(), beforeSlots);
+
+    // Valid import into empty Slot 4 succeeds without overwrite prompt
+    handlers.importJson({ json: views.saveLoad.exports[0].json, slotId: "4" });
+    assert.equal(models.saveSlots.getSlot(4).playerName, "Aldric_01");
+
+    // Deleting active Slot 1 automatically ends the active session
+    handlers.deleteSlot("1");
+    views.notify.confirmLast();
+    assert.equal(models.saveSlots.getSlot(1), null);
+    assert.equal(models.gameState.getSnapshot().activeSlotId, null);
+    assert.equal(models.gameState.getSnapshot().activeScreen, SCREENS.MAIN_MENU);
+  });
+
+  it("SettingsController enforces TC-03/TC-04 error rollback, TC-06/TC-09 live V->C->M->V trace, and reset", () => {
+    const { models, views, handlers } = createIntegratedApp();
+
+    // Clear initial trace and trigger audio slider update (TC-06 & TC-09)
+    handlers.clearLog();
+    assert.equal(views.inspector.clearCount, 1);
+
+    handlers.audioChange({ channel: "master", value: "65" });
+    assert.equal(models.settings.getSnapshot().audio.master, 65);
+    assert.equal(views.settings.renders.at(-1).audio.master, 65);
+    assert.equal(views.pause.renders.at(-1).settings.audio.master, 65);
+    assert.deepEqual(
+      views.inspector.entries.map((entry) => entry.layer),
+      ["VIEW", "CONTROLLER", "MODEL", "VIEW"]
+    );
+
+    // Mute toggle and graphics string-to-number fps coercion
+    handlers.audioChange({ channel: "mute", value: true });
+    assert.equal(models.settings.getSnapshot().audio.mute, true);
+    handlers.graphicsChange({ resolution: "2560x1440", fps: "144" });
+    assert.equal(models.settings.getSnapshot().graphics.fps, 144);
+
+    // TC-04 via Controller: out-of-range volume triggers error toast & rolls SettingsView back
+    const rendersBeforeErr = views.settings.renders.length;
+    handlers.audioChange({ channel: "master", value: "150" });
+    assert.equal(models.settings.getSnapshot().audio.master, 65);
+    assert.equal(views.notify.errors.length, 1);
+    assert.equal(views.settings.renders.length, rendersBeforeErr + 1);
+    assert.equal(views.settings.renders.at(-1).audio.master, 65);
+
+    // TC-03 via Controller: keybind conflict triggers error toast & preserves Jump = Space
+    handlers.keyRebind({ action: "Jump", newKey: "W" });
+    assert.equal(models.settings.getSnapshot().keybindings.Jump, "Space");
+    assert.equal(views.notify.errors.length, 2);
+    assert.equal(views.settings.renders.at(-1).keybindings.Jump, "Space");
+
+    // Valid keybind & reset defaults
+    handlers.keyRebind({ action: "Jump", newKey: "F" });
+    assert.equal(models.settings.getSnapshot().keybindings.Jump, "F");
+    handlers.resetSettings();
+    assert.equal(models.settings.getSnapshot().keybindings.Jump, "Space");
+    assert.equal(models.settings.getSnapshot().audio.master, 80);
+  });
 });
 
 describe("Strict MVC Architectural Purity Verification", () => {
   it("Model and Core files contain ZERO browser DOM API references", () => {
-    const modelFiles = [
-      "js/core/EventEmitter.js",
-      "js/models/validators.js",
-      "js/models/seedData.js",
-      "js/models/GameStateModel.js",
-      "js/models/SettingsModel.js",
-      "js/models/SaveSlotModel.js",
-    ];
+    const modelFiles = [...listJsFiles("js/core"), ...listJsFiles("js/models")];
+    assert.ok(modelFiles.length >= 6, "Expected all Model and Core files to exist");
 
     const forbiddenPatterns = [
       /\bdocument\./,
@@ -412,18 +881,69 @@ describe("Strict MVC Architectural Purity Verification", () => {
     ];
 
     for (const relPath of modelFiles) {
-      const fullPath = path.join(PROJECT_ROOT, relPath);
-      const source = fs.readFileSync(fullPath, "utf8");
-      // Strip block and line comments before checking executable code
-      const executableCode = source
-        .replace(/\/\*[\s\S]*?\*\//g, "")
-        .replace(/\/\/.*$/gm, "");
+      const source = fs.readFileSync(path.join(PROJECT_ROOT, relPath), "utf8");
+      const executableCode = stripComments(source);
 
       for (const pattern of forbiddenPatterns) {
         assert.equal(
           pattern.test(executableCode),
           false,
           `Forbidden DOM pattern ${pattern} detected in ${relPath}`
+        );
+      }
+    }
+  });
+
+  it("View files contain ZERO localStorage, JSON.parse, or direct Model imports", () => {
+    const viewFiles = listJsFiles("js/views");
+    assert.ok(viewFiles.length > 0, "Expected merged View files under js/views/");
+
+    const forbiddenViewPatterns = [
+      /\blocalStorage\b/,
+      /\bJSON\.parse\b/,
+      /from\s+["'][^"']*models\//,
+    ];
+
+    for (const relPath of viewFiles) {
+      const source = fs.readFileSync(path.join(PROJECT_ROOT, relPath), "utf8");
+      const executableCode = stripComments(source);
+
+      for (const pattern of forbiddenViewPatterns) {
+        assert.equal(
+          pattern.test(executableCode),
+          false,
+          `Forbidden Model/Storage pattern ${pattern} detected in View ${relPath}`
+        );
+      }
+    }
+  });
+
+  it("Controller files contain ZERO direct DOM queries, HTML mutations, or localStorage access", () => {
+    const controllerFiles = listJsFiles("js/controllers");
+    assert.ok(
+      controllerFiles.length >= 4,
+      "Expected all 4 Controller files under js/controllers/"
+    );
+
+    const forbiddenControllerPatterns = [
+      /\bdocument\./,
+      /\bgetElementById\b/,
+      /\bquerySelector(?:All)?\b/,
+      /\binnerHTML\b/,
+      /\bcreateElement\b/,
+      /\blocalStorage\b/,
+      /\bJSON\.parse\b/,
+    ];
+
+    for (const relPath of controllerFiles) {
+      const source = fs.readFileSync(path.join(PROJECT_ROOT, relPath), "utf8");
+      const executableCode = stripComments(source);
+
+      for (const pattern of forbiddenControllerPatterns) {
+        assert.equal(
+          pattern.test(executableCode),
+          false,
+          `Forbidden DOM pattern ${pattern} detected in Controller ${relPath}`
         );
       }
     }
