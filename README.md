@@ -62,9 +62,10 @@ group2-game-menu-mvc/
 │   ├── controllers/                # Workflow Controllers (App, NewGame, SaveLoad, Settings)
 │   └── app.js                      # Dependency Injection bootstrap
 ├── tests/
-│   └── mvc.test.js                 # Node built-in test suite (TC-01..TC-10, guards & 3-layer purity)
+│   └── mvc.test.js                 # Node built-in test suite (TC-01..TC-10, Controller integration & 3-layer purity)
 ├── docs/
-│   └── CONTRACTS.md                # Frozen MVC event, snapshot, and Model API contracts
+│   ├── CONTRACTS.md                # Frozen MVC event, snapshot, and Model API contracts
+│   └── diagrams/                   # Light-theme MVC component & sequence diagrams (Ahmet)
 ├── package.json
 └── README.md
 ```
@@ -105,7 +106,7 @@ npm run dev
 | **TC-08** | Flow | Loading Slot 1 starts session; deleting Slot 2 permanently removes it from storage |
 | **TC-09** | Observer / Inspector | `EventEmitter.trace()` emits ordered `[VIEW] -> [CONTROLLER] -> [MODEL] -> [VIEW]` capped at 30 entries |
 | **TC-10** | Persistence (F5) | New game, audio, graphics, and keybind updates survive simulated page refresh via storage |
-| **Extra** | Recovery & Purity | Corrupted storage auto-recovery, overwrite/pause guards, and static 3-layer MVC purity verification |
+| **Extra** | Integration & Purity | Full Controller + Model + Observer mock-View tests, corrupted storage auto-recovery, and static 3-layer MVC purity verification |
 
 ---
 
