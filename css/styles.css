@@ -446,7 +446,14 @@ code {
 .header-action-group {
   display: flex;
   align-items: center;
+  flex-shrink: 0;
   gap: 0.5rem;
+}
+
+.header-action-group .btn,
+.screen-header > .btn {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 /* ==========================================================================
@@ -622,12 +629,18 @@ code {
   display: flex;
   align-items: center;
   justify-content: center;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  padding: 0.7rem;
+  flex-wrap: nowrap;
+  gap: 0.25rem;
+  padding: 0.65rem 0.5rem;
   border-radius: var(--radius-sm);
   background: var(--bg-surface-elevated);
   border: 1px dashed var(--border-subtle);
+}
+
+.architecture-mini .layer-chip {
+  padding: 0.12rem 0.36rem;
+  font-size: 0.66rem;
+  white-space: nowrap;
 }
 
 .flow-arrow {
@@ -1463,6 +1476,11 @@ code {
   max-width: 380px;
   width: calc(100vw - 2rem);
   pointer-events: none;
+  transition: right var(--transition);
+}
+
+body:has(.workspace:not(.inspector-collapsed)) .toast-container {
+  right: calc(var(--inspector-width) + 1rem);
 }
 
 .toast {
@@ -1599,6 +1617,10 @@ code {
 
   .stage {
     padding: 1.25rem;
+  }
+
+  body:has(.workspace:not(.inspector-collapsed)) .toast-container {
+    right: 1rem;
   }
 }
 

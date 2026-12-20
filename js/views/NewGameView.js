@@ -17,6 +17,11 @@ export class NewGameView {
     this.playerNameInput = this.root.querySelector("#playerName");
     this.slotsContainer = this.root.querySelector("#new-game-slots");
 
+    /** @private @type {string|null} */
+    this._userSelectedSlot = null;
+    /** @private @type {string|null} */
+    this._lastScreen = null;
+
     this._initErrorClearListeners();
     this.render([null, null, null, null]);
   }
@@ -66,12 +71,16 @@ export class NewGameView {
       return;
     }
 
-    if (Array.isArray(data.slots)) {
-      this._renderSlotChoices(data.slots);
+    if (data.activeScreen) {
+      if (data.activeScreen === "new-game" && this._lastScreen !== "new-game") {
+        this._userSelectedSlot = null;
+        this.clearFieldErrors();
+      }
+      this._lastScreen = data.activeScreen;
     }
 
-    if (data.activeScreen === "new-game") {
-      this.clearFieldErrors();
+    if (Array.isArray(data.slots)) {
+      this._renderSlotChoices(data.slots);
     }
   }
 
@@ -122,6 +131,9 @@ export class NewGameView {
     });
     this.formEl?.addEventListener("change", (event) => {
       event.target.closest?.(".input-error")?.classList.remove("input-error");
+      if (event.target.matches?.('input[name="slotId"]')) {
+        this._userSelectedSlot = event.target.value;
+      }
     });
   }
 
@@ -129,9 +141,9 @@ export class NewGameView {
   _renderSlotChoices(slots) {
     if (!this.slotsContainer) return;
 
-    const prevChecked = this.slotsContainer.querySelector('input[name="slotId"]:checked')?.value;
     const firstEmptyIdx = slots.findIndex((record) => record === null);
-    const defaultSlotId = prevChecked ?? String(firstEmptyIdx >= 0 ? firstEmptyIdx + 1 : 1);
+    const defaultSlotId =
+      this._userSelectedSlot ?? String(firstEmptyIdx >= 0 ? firstEmptyIdx + 1 : 1);
 
     const doc = this.root.ownerDocument;
     this.slotsContainer.replaceChildren();
