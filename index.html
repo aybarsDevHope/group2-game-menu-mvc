@@ -1,0 +1,840 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta
+    name="description"
+    content="Group 2 — Ironhold Chronicles Game Menu System built with strict Observer-backed MVC architecture (SENG315 & SENG451 Homework III)."
+  />
+  <title>Ironhold Chronicles — Game Menu System (MVC)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <div class="app-shell" id="app-shell">
+    <!-- Top Application Bar -->
+    <header class="topbar" role="banner">
+      <div class="topbar-brand">
+        <span class="brand-crest" aria-hidden="true">&#9876;</span>
+        <div class="brand-text">
+          <span class="brand-title">Ironhold Chronicles</span>
+          <span class="brand-subtitle">Group 2 &middot; Observer-Backed MVC Menu System</span>
+        </div>
+      </div>
+
+      <div class="topbar-status">
+        <span class="screen-indicator" id="active-screen-badge" aria-live="polite">
+          Main Menu
+        </span>
+      </div>
+
+      <div class="topbar-actions">
+        <button
+          type="button"
+          class="btn btn-ghost btn-sm"
+          id="theme-toggle-btn"
+          aria-label="Toggle light and dark theme"
+          title="Switch Light / Dark Theme"
+        >
+          <span class="btn-icon" id="theme-toggle-icon" aria-hidden="true">&#9788;</span>
+          <span id="theme-toggle-label">Light Mode</span>
+        </button>
+
+        <button
+          type="button"
+          class="btn btn-outline btn-sm"
+          id="inspector-toggle-btn"
+          data-action="toggle-inspector"
+          aria-expanded="true"
+          aria-controls="view-mvc-inspector"
+        >
+          <span class="pulse-dot" aria-hidden="true"></span>
+          <span>MVC Inspector</span>
+          <span class="badge badge-neutral" id="inspector-count">0</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Workspace: Active Game Menu Screen + Collapsible MVC Inspector -->
+    <div class="workspace" id="workspace">
+      <main class="stage" id="screen-router" role="main">
+        <!-- ================================================================
+             SCREEN 1: MAIN MENU VIEW
+             ================================================================ -->
+        <section
+          class="screen is-active"
+          id="view-main-menu"
+          data-screen="main-menu"
+          aria-label="Main Menu"
+        >
+          <div class="menu-hero">
+            <div class="hero-backdrop" aria-hidden="true"></div>
+            <div class="hero-content">
+              <p class="hero-eyebrow">SENG315 &amp; SENG451 &middot; MVC Architecture Prototype</p>
+              <h1 class="hero-title">IRONHOLD CHRONICLES</h1>
+              <p class="hero-tagline">
+                Forged with strict separation of concerns &mdash; every interaction flows cleanly
+                through <strong>View &rarr; Controller &rarr; Model &rarr; Observer &rarr; View</strong>.
+              </p>
+            </div>
+          </div>
+
+          <div class="main-menu-layout">
+            <nav class="menu-nav" aria-label="Game Menu Navigation">
+              <button
+                type="button"
+                class="menu-btn menu-btn-primary"
+                id="btn-continue"
+                data-action="continue"
+              >
+                <span class="menu-btn-icon" aria-hidden="true">&#9654;</span>
+                <span class="menu-btn-copy">
+                  <span class="menu-btn-title">Continue Journey</span>
+                  <span class="menu-btn-desc" id="continue-summary">
+                    Resume your most recent adventure
+                  </span>
+                </span>
+              </button>
+
+              <button
+                type="button"
+                class="menu-btn"
+                id="btn-new-game"
+                data-nav="new-game"
+              >
+                <span class="menu-btn-icon" aria-hidden="true">&#10022;</span>
+                <span class="menu-btn-copy">
+                  <span class="menu-btn-title">New Game</span>
+                  <span class="menu-btn-desc">Create a hero profile, difficulty &amp; save slot</span>
+                </span>
+              </button>
+
+              <button
+                type="button"
+                class="menu-btn"
+                id="btn-save-load"
+                data-nav="save-load"
+              >
+                <span class="menu-btn-icon" aria-hidden="true">&#128190;</span>
+                <span class="menu-btn-copy">
+                  <span class="menu-btn-title">Load / Save Game</span>
+                  <span class="menu-btn-desc">Manage 4 save slots and JSON import / export</span>
+                </span>
+              </button>
+
+              <button
+                type="button"
+                class="menu-btn"
+                id="btn-settings"
+                data-nav="settings"
+              >
+                <span class="menu-btn-icon" aria-hidden="true">&#9881;</span>
+                <span class="menu-btn-copy">
+                  <span class="menu-btn-title">Settings</span>
+                  <span class="menu-btn-desc">Audio channels, graphics presets &amp; keybindings</span>
+                </span>
+              </button>
+
+              <button
+                type="button"
+                class="menu-btn menu-btn-danger"
+                id="btn-exit"
+                data-action="exit"
+              >
+                <span class="menu-btn-icon" aria-hidden="true">&#10005;</span>
+                <span class="menu-btn-copy">
+                  <span class="menu-btn-title">Exit Game</span>
+                  <span class="menu-btn-desc">Leave the citadel safely with confirmation</span>
+                </span>
+              </button>
+            </nav>
+
+            <aside class="menu-side-card card" aria-label="Active Save Summary">
+              <div class="card-header">
+                <h2 class="card-title">Realm Status</h2>
+                <span class="badge badge-accent" id="main-slot-count">0 / 4 Slots</span>
+              </div>
+
+              <div class="active-save-box" id="main-latest-save">
+                <p class="muted-text">No save records detected yet.</p>
+              </div>
+
+              <div class="architecture-mini">
+                <span class="layer-chip chip-view">VIEW</span>
+                <span class="flow-arrow" aria-hidden="true">&rarr;</span>
+                <span class="layer-chip chip-controller">CTRL</span>
+                <span class="flow-arrow" aria-hidden="true">&rarr;</span>
+                <span class="layer-chip chip-model">MODEL</span>
+                <span class="flow-arrow" aria-hidden="true">&rarr;</span>
+                <span class="layer-chip chip-view">VIEW</span>
+              </div>
+
+              <div class="menu-utility-footer">
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-sm"
+                  id="btn-reset-demo"
+                  data-action="reset-demo"
+                >
+                  &#8635; Reset Demo Data
+                </button>
+              </div>
+            </aside>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             SCREEN 2: NEW GAME VIEW
+             ================================================================ -->
+        <section
+          class="screen"
+          id="view-new-game"
+          data-screen="new-game"
+          aria-label="New Game"
+        >
+          <div class="screen-header">
+            <div>
+              <h1 class="screen-title">New Adventure</h1>
+              <p class="screen-subtitle">
+                Configure your hero and choose a save slot. All validation rules run in the Model layer.
+              </p>
+            </div>
+            <button type="button" class="btn btn-ghost" data-action="back">
+              &larr; Back to Main Menu
+            </button>
+          </div>
+
+          <form class="card form-card" id="new-game-form" novalidate>
+            <!-- Player Name -->
+            <div class="form-group" data-field-group="playerName">
+              <label class="form-label" for="playerName">
+                Hero Name <span class="required-mark">*</span>
+              </label>
+              <input
+                type="text"
+                class="form-input"
+                id="playerName"
+                name="playerName"
+                data-field="playerName"
+                placeholder="e.g. Knight01 or Aldric_01"
+                autocomplete="off"
+              />
+              <p class="form-hint">
+                3&ndash;20 characters; letters, numbers, and underscores (_) only. Try &ldquo;ab&rdquo;
+                or &ldquo;Hero@1&rdquo; to test Model validation.
+              </p>
+            </div>
+
+            <!-- Difficulty Selection -->
+            <fieldset class="form-group" data-field-group="difficulty">
+              <legend class="form-label">Difficulty</legend>
+              <div class="option-grid option-grid-3" id="difficulty-options" data-field="difficulty">
+                <label class="choice-card">
+                  <input type="radio" name="difficulty" value="Easy" />
+                  <span class="choice-card-body">
+                    <span class="choice-title">Easy</span>
+                    <span class="choice-meta">Story-focused exploration</span>
+                  </span>
+                </label>
+
+                <label class="choice-card">
+                  <input type="radio" name="difficulty" value="Normal" checked />
+                  <span class="choice-card-body">
+                    <span class="choice-title">Normal</span>
+                    <span class="choice-meta">Balanced tactical combat</span>
+                  </span>
+                </label>
+
+                <label class="choice-card">
+                  <input type="radio" name="difficulty" value="Hard" />
+                  <span class="choice-card-body">
+                    <span class="choice-title">Hard</span>
+                    <span class="choice-meta">Relentless foes &amp; scarce loot</span>
+                  </span>
+                </label>
+              </div>
+            </fieldset>
+
+            <!-- Hero Class Selection -->
+            <fieldset class="form-group" data-field-group="heroClass">
+              <legend class="form-label">Hero Class</legend>
+              <div class="option-grid option-grid-3" id="class-options" data-field="heroClass">
+                <label class="choice-card">
+                  <input type="radio" name="heroClass" value="Warrior" checked />
+                  <span class="choice-card-body">
+                    <span class="choice-emblem" aria-hidden="true">&#128737;</span>
+                    <span class="choice-title">Warrior</span>
+                    <span class="choice-meta">Heavy plate &amp; vanguard steel</span>
+                  </span>
+                </label>
+
+                <label class="choice-card">
+                  <input type="radio" name="heroClass" value="Mage" />
+                  <span class="choice-card-body">
+                    <span class="choice-emblem" aria-hidden="true">&#10024;</span>
+                    <span class="choice-title">Mage</span>
+                    <span class="choice-meta">Arcane mastery &amp; elemental fury</span>
+                  </span>
+                </label>
+
+                <label class="choice-card">
+                  <input type="radio" name="heroClass" value="Rogue" />
+                  <span class="choice-card-body">
+                    <span class="choice-emblem" aria-hidden="true">&#128481;</span>
+                    <span class="choice-title">Rogue</span>
+                    <span class="choice-meta">Shadow agility &amp; precision strikes</span>
+                  </span>
+                </label>
+              </div>
+            </fieldset>
+
+            <!-- Save Slot Selector -->
+            <fieldset class="form-group" data-field-group="slotId">
+              <legend class="form-label">Target Save Slot (1&ndash;4)</legend>
+              <div class="option-grid option-grid-4" id="new-game-slots" data-field="slotId">
+                <!-- Dynamically rendered by NewGameView -->
+              </div>
+            </fieldset>
+
+            <div class="form-actions">
+              <button type="button" class="btn btn-ghost" data-action="back">Cancel</button>
+              <button type="submit" class="btn btn-primary" id="btn-start-game">
+                &#9876; Start Adventure
+              </button>
+            </div>
+          </form>
+        </section>
+
+        <!-- ================================================================
+             SCREEN 3: SAVE / LOAD VIEW
+             ================================================================ -->
+        <section
+          class="screen"
+          id="view-save-load"
+          data-screen="save-load"
+          aria-label="Save and Load Slots"
+        >
+          <div class="screen-header">
+            <div>
+              <h1 class="screen-title">Save &amp; Load Slots</h1>
+              <p class="screen-subtitle">
+                Load, delete, export, or import save slot records persisted via the Model layer.
+              </p>
+            </div>
+            <button type="button" class="btn btn-ghost" data-action="back">
+              &larr; Back to Main Menu
+            </button>
+          </div>
+
+          <div class="slots-grid" id="save-slots-grid">
+            <!-- 4 Save Slot Cards dynamically rendered by SaveLoadView -->
+          </div>
+
+          <div class="json-tools-grid">
+            <!-- Export Box -->
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">Exported Save JSON</h2>
+                <span class="badge badge-neutral" id="export-slot-badge">No slot selected</span>
+              </div>
+              <textarea
+                class="code-textarea"
+                id="export-json-output"
+                rows="7"
+                readonly
+                placeholder="Click 'Export JSON' on any occupied save slot to inspect or copy its JSON payload."
+              ></textarea>
+              <div class="card-actions">
+                <button
+                  type="button"
+                  class="btn btn-outline btn-sm"
+                  id="btn-copy-export"
+                  disabled
+                >
+                  Copy JSON
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-sm"
+                  id="btn-download-export"
+                  disabled
+                >
+                  Download .json
+                </button>
+              </div>
+            </div>
+
+            <!-- Import Box -->
+            <form class="card" id="import-json-form" novalidate>
+              <div class="card-header">
+                <h2 class="card-title">Import Save JSON</h2>
+                <span class="badge badge-warning">Error Handling Test</span>
+              </div>
+
+              <div class="import-controls-row">
+                <label class="inline-label" for="import-slot-select">Target Slot:</label>
+                <select class="form-select form-select-sm" id="import-slot-select" name="slotId">
+                  <option value="">Use slotId inside JSON</option>
+                  <option value="1">Slot 1</option>
+                  <option value="2">Slot 2</option>
+                  <option value="3">Slot 3</option>
+                  <option value="4">Slot 4</option>
+                </select>
+
+                <label class="btn btn-ghost btn-sm file-upload-btn" for="import-file-input">
+                  Load .json File
+                  <input type="file" id="import-file-input" accept=".json,application/json" hidden />
+                </label>
+              </div>
+
+              <textarea
+                class="code-textarea"
+                id="import-json-input"
+                name="json"
+                rows="6"
+                placeholder='Paste valid save JSON or malformed text like {"broken": to test CorruptedSaveError...'
+              ></textarea>
+
+              <div class="card-actions">
+                <button type="submit" class="btn btn-primary btn-sm" id="btn-import-json">
+                  Import Save
+                </button>
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             SCREEN 4: SETTINGS VIEW
+             ================================================================ -->
+        <section
+          class="screen"
+          id="view-settings"
+          data-screen="settings"
+          aria-label="Game Settings"
+        >
+          <div class="screen-header">
+            <div>
+              <h1 class="screen-title">Settings</h1>
+              <p class="screen-subtitle">
+                Adjust audio, graphics, and keybindings. Every update flows through Controller &amp; Model.
+              </p>
+            </div>
+            <div class="header-action-group">
+              <button
+                type="button"
+                class="btn btn-outline btn-sm"
+                id="btn-reset-settings"
+                data-action="reset-settings"
+              >
+                &#8635; Reset Defaults
+              </button>
+              <button type="button" class="btn btn-ghost" data-action="back">
+                &larr; Back
+              </button>
+            </div>
+          </div>
+
+          <div class="card settings-card">
+            <div class="tabs-bar" role="tablist" aria-label="Settings Categories">
+              <button
+                type="button"
+                class="tab-btn is-active"
+                role="tab"
+                aria-selected="true"
+                data-settings-tab="audio"
+              >
+                Audio
+              </button>
+              <button
+                type="button"
+                class="tab-btn"
+                role="tab"
+                aria-selected="false"
+                data-settings-tab="graphics"
+              >
+                Graphics
+              </button>
+              <button
+                type="button"
+                class="tab-btn"
+                role="tab"
+                aria-selected="false"
+                data-settings-tab="keybindings"
+              >
+                Keybindings
+              </button>
+            </div>
+
+            <!-- TAB 1: AUDIO -->
+            <div class="tab-panel is-active" data-tab-panel="audio" role="tabpanel">
+              <div class="audio-mute-row">
+                <div>
+                  <span class="setting-label">Mute All Audio</span>
+                  <p class="form-hint">Silence Master, Music, and SFX output globally.</p>
+                </div>
+                <label class="switch">
+                  <input
+                    type="checkbox"
+                    id="mute-toggle"
+                    data-audio-channel="mute"
+                  />
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+
+              <div class="slider-group">
+                <div class="slider-row">
+                  <div class="slider-header">
+                    <label class="setting-label" for="master-slider">Master Volume</label>
+                    <div class="slider-value-controls">
+                      <span class="slider-value" id="master-val">80%</span>
+                      <input
+                        type="number"
+                        class="volume-number-input"
+                        id="master-number"
+                        data-audio-number="master"
+                        aria-label="Master Volume Exact Value"
+                        value="80"
+                      />
+                    </div>
+                  </div>
+                  <input
+                    type="range"
+                    class="range-slider"
+                    id="master-slider"
+                    min="0"
+                    max="100"
+                    step="1"
+                    value="80"
+                    data-audio-channel="master"
+                  />
+                </div>
+
+                <div class="slider-row">
+                  <div class="slider-header">
+                    <label class="setting-label" for="music-slider">Music Volume</label>
+                    <div class="slider-value-controls">
+                      <span class="slider-value" id="music-val">65%</span>
+                      <input
+                        type="number"
+                        class="volume-number-input"
+                        id="music-number"
+                        data-audio-number="music"
+                        aria-label="Music Volume Exact Value"
+                        value="65"
+                      />
+                    </div>
+                  </div>
+                  <input
+                    type="range"
+                    class="range-slider"
+                    id="music-slider"
+                    min="0"
+                    max="100"
+                    step="1"
+                    value="65"
+                    data-audio-channel="music"
+                  />
+                </div>
+
+                <div class="slider-row">
+                  <div class="slider-header">
+                    <label class="setting-label" for="sfx-slider">SFX Volume</label>
+                    <div class="slider-value-controls">
+                      <span class="slider-value" id="sfx-val">75%</span>
+                      <input
+                        type="number"
+                        class="volume-number-input"
+                        id="sfx-number"
+                        data-audio-number="sfx"
+                        aria-label="SFX Volume Exact Value"
+                        value="75"
+                      />
+                    </div>
+                  </div>
+                  <input
+                    type="range"
+                    class="range-slider"
+                    id="sfx-slider"
+                    min="0"
+                    max="100"
+                    step="1"
+                    value="75"
+                    data-audio-channel="sfx"
+                  />
+                </div>
+              </div>
+
+              <p class="form-hint">
+                Tip: Drag any slider for real-time Observer updates, or enter an out-of-range value
+                (e.g. <code>150</code> or <code>-5</code>) in a numeric box to test <code>RangeError</code>.
+              </p>
+            </div>
+
+            <!-- TAB 2: GRAPHICS -->
+            <div class="tab-panel" data-tab-panel="graphics" role="tabpanel">
+              <div class="graphics-grid">
+                <div class="form-group">
+                  <label class="form-label" for="resolution-select">Display Resolution</label>
+                  <select
+                    class="form-select"
+                    id="resolution-select"
+                    data-graphics-field="resolution"
+                  >
+                    <option value="1280x720">1280 &times; 720 (HD)</option>
+                    <option value="1920x1080">1920 &times; 1080 (Full HD)</option>
+                    <option value="2560x1440">2560 &times; 1440 (QHD)</option>
+                    <option value="3840x2160">3840 &times; 2160 (4K UHD)</option>
+                  </select>
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label" for="quality-select">Graphics Quality Preset</label>
+                  <select
+                    class="form-select"
+                    id="quality-select"
+                    data-graphics-field="quality"
+                  >
+                    <option value="Low">Low</option>
+                    <option value="Medium">Medium</option>
+                    <option value="High">High</option>
+                    <option value="Ultra">Ultra</option>
+                  </select>
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label" for="fps-select">Frame Rate Limit (FPS)</label>
+                  <select
+                    class="form-select"
+                    id="fps-select"
+                    data-graphics-field="fps"
+                  >
+                    <option value="30">30 FPS</option>
+                    <option value="60">60 FPS</option>
+                    <option value="120">120 FPS</option>
+                    <option value="144">144 FPS</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <!-- TAB 3: KEYBINDINGS -->
+            <div class="tab-panel" data-tab-panel="keybindings" role="tabpanel">
+              <p class="form-hint keybind-intro">
+                Click any key button and press a keyboard key to rebind. Assigning a key already in
+                use (e.g. pressing <code>W</code> for <strong>Jump</strong>) triggers
+                <code>KeybindConflictError</code> from the Model.
+              </p>
+              <div class="keybind-list" id="keybindings-list">
+                <!-- Dynamically rendered by SettingsView -->
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             SCREEN 5: IN-GAME HUD & PAUSE MENU VIEW
+             ================================================================ -->
+        <section
+          class="screen"
+          id="view-pause-menu"
+          data-screen="in-game"
+          aria-label="In-Game Session and Pause Menu"
+        >
+          <div class="ingame-viewport">
+            <!-- Top HUD Strip -->
+            <div class="hud-top">
+              <div class="hud-hero-card">
+                <span class="hud-avatar" id="hud-class-icon" aria-hidden="true">&#128737;</span>
+                <div>
+                  <div class="hud-name-row">
+                    <strong class="hud-player-name" id="hud-player-name">Unknown Hero</strong>
+                    <span class="badge badge-accent" id="hud-level">Lv. 1</span>
+                  </div>
+                  <div class="hud-meta" id="hud-meta">
+                    Warrior &middot; Normal &middot; Slot 1
+                  </div>
+                </div>
+              </div>
+
+              <div class="hud-right-widgets">
+                <div class="hud-pill" id="hud-audio-status" title="Synchronized live via settings:updated">
+                  <span aria-hidden="true">&#128266;</span>
+                  <span id="hud-audio-text">Master 80%</span>
+                </div>
+
+                <div class="hud-pill" id="hud-graphics-status">
+                  <span id="hud-graphics-text">High &middot; 60 FPS</span>
+                </div>
+
+                <button
+                  type="button"
+                  class="btn btn-outline btn-sm"
+                  id="btn-hud-quicksave"
+                  data-action="quick-save"
+                >
+                  &#128190; Quick Save
+                </button>
+
+                <button
+                  type="button"
+                  class="btn btn-primary btn-sm"
+                  id="btn-toggle-pause"
+                  data-action="toggle-pause"
+                >
+                  &#10074;&#10074; Pause
+                </button>
+              </div>
+            </div>
+
+            <!-- Simulated RPG World Canvas -->
+            <div class="world-scene">
+              <div class="world-badge">LIVE GAME SESSION SIMULATION</div>
+              <h2 class="world-location" id="hud-location">Starting Village</h2>
+              <p class="world-details" id="hud-session-details">
+                Play Time: 0 min &middot; Last Saved: Just now
+              </p>
+              <div class="world-hint">
+                Press <strong>Pause</strong> (or <code>Esc</code>) to open the Pause Menu overlay,
+                or use <strong>Quick Save</strong> to persist progress to <code>localStorage</code>.
+              </div>
+            </div>
+
+            <!-- Pause Overlay (controlled strictly by state.isPaused) -->
+            <div class="pause-overlay" id="pause-overlay" hidden aria-modal="true" role="dialog" aria-label="Game Paused">
+              <div class="pause-modal card">
+                <p class="pause-eyebrow">SESSION PAUSED</p>
+                <h2 class="pause-title">Pause Menu</h2>
+                <p class="pause-sub" id="pause-player-summary">Active Hero</p>
+
+                <div class="pause-actions">
+                  <button
+                    type="button"
+                    class="btn btn-primary"
+                    id="btn-pause-resume"
+                    data-action="resume"
+                  >
+                    &#9654; Resume Adventure
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-outline"
+                    id="btn-pause-quicksave"
+                    data-action="quick-save"
+                  >
+                    &#128190; Quick Save
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-outline"
+                    id="btn-pause-settings"
+                    data-action="open-settings"
+                  >
+                    &#9881; Settings
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-danger"
+                    id="btn-pause-main"
+                    data-action="return-main"
+                  >
+                    &#8592; Return to Main Menu
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <!-- ================================================================
+           LIVE MVC INSPECTOR SIDE PANEL
+           ================================================================ -->
+      <aside
+        class="inspector-panel"
+        id="view-mvc-inspector"
+        aria-label="Live MVC Architecture Inspector"
+      >
+        <div class="inspector-header">
+          <div>
+            <h2 class="inspector-title">Live MVC Inspector</h2>
+            <p class="inspector-subtitle">Real-time architectural trace stream</p>
+          </div>
+          <div class="inspector-header-actions">
+            <button
+              type="button"
+              class="btn btn-ghost btn-xs"
+              id="btn-clear-trace"
+              data-action="clear-log"
+              title="Clear trace log"
+            >
+              Clear
+            </button>
+            <button
+              type="button"
+              class="btn btn-ghost btn-xs"
+              id="btn-close-inspector"
+              data-action="toggle-inspector"
+              aria-label="Close MVC Inspector"
+              title="Collapse Inspector"
+            >
+              &#10005;
+            </button>
+          </div>
+        </div>
+
+        <div class="inspector-legend" aria-label="MVC Layer Legend">
+          <span class="layer-chip chip-view">[VIEW]</span>
+          <span class="layer-chip chip-controller">[CONTROLLER]</span>
+          <span class="layer-chip chip-model">[MODEL]</span>
+          <span class="layer-chip chip-error">[ERROR]</span>
+        </div>
+
+        <ol class="trace-list" id="mvc-trace-list" aria-live="polite">
+          <li class="trace-empty" id="mvc-trace-empty">
+            Interact with any menu button, slider, or form to watch the live
+            <strong>V &rarr; C &rarr; M &rarr; V</strong> flow.
+          </li>
+        </ol>
+      </aside>
+    </div>
+  </div>
+
+  <!-- ====================================================================
+       NOTIFICATION VIEW: TOAST STACK & CONFIRMATION MODAL
+       ==================================================================== -->
+  <div id="view-notifications">
+    <div class="toast-container" id="toast-container" aria-live="polite" aria-atomic="false"></div>
+
+    <div
+      class="modal-backdrop"
+      id="confirm-modal"
+      hidden
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="confirm-modal-title"
+    >
+      <div class="modal-dialog card">
+        <div class="modal-header">
+          <h2 class="modal-title" id="confirm-modal-title">Confirm Action</h2>
+        </div>
+        <p class="modal-message" id="confirm-message">Are you sure you want to continue?</p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" id="confirm-cancel">Cancel</button>
+          <button type="button" class="btn btn-primary" id="confirm-ok">Confirm</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Application Bootstrap (Component II — Ahmet) -->
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
