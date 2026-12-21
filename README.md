@@ -10,7 +10,7 @@
 | Resource | Link / Status |
 |---|---|
 | **GitHub Repository** | https://github.com/aybarsDevHope/group2-game-menu-mvc |
-| **Primary Live URL (Netlify)** | *(Added on final deployment — Alperen)* |
+| **Primary Live URL (Netlify)** | https://seng315-group2-game-menu-mvc.netlify.app/ |
 | **Backup Live Mirror (GitHub Pages)** | *(Enabled on `main` release — Aybars / Ahmet)* |
 
 ---
